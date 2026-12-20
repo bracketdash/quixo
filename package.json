@@ -1,0 +1,11 @@
+{
+  "name": "quixo",
+  "private": true,
+  "description": "Play Quixo, or set up a game in progress, and see the best cube to take and where to push it back in: MinnieMax looks ahead to find it, or plays either side.",
+  "scripts": {
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "minnie-max": "^7.0.1"
+  }
+}
