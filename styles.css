@@ -162,14 +162,6 @@
   text-align: center;
 }
 
-/* Side by side, the hint tops its pane. (Playset's own rule for this sits in a
-   cascade layer, so the margin above wins without this.) */
-@media (min-width: 960px) {
-  .ps-panes > .ps-pane > .hint:first-child {
-    margin-top: 0;
-  }
-}
-
 .tools {
   display: flex;
   gap: var(--ps-space-2);
