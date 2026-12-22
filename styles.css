@@ -164,6 +164,7 @@
 
 .tools {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--ps-space-2);
   justify-content: center;
   margin-top: var(--ps-space-2);

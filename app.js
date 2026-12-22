@@ -84,9 +84,15 @@ function render(minnie) {
     el.classList.toggle("selected", selected === i);
     el.classList.toggle("suggested", !!sug && selected === null && sug.from === i);
     el.classList.toggle("won", winCells.has(i));
-    const name = (cell === "." ? "blank" : NAMES[cell]) + " cube";
-    el.setAttribute("aria-label", editing ? name + ", tap to change" : name + (takeable ? ", can be taken" : ""));
-    if (takeable || editing) el.tabIndex = 0; else el.removeAttribute("tabindex");
+    const [r, c] = Q.rc(i);
+    let label = `${cell === "." ? "Blank" : NAMES[cell]} cube, row ${r + 1}, column ${c + 1}`;
+    if (editing) label += ", tap to change";
+    else if (selected === i) label += ", picked up";
+    else if (takeable) label += ", can be taken";
+    if (el.classList.contains("suggested")) label += ", the best one to take";
+    el.setAttribute("aria-label", label);
+    // -1 rather than none, so the cube the keyboard is on keeps its focus when it can't be taken.
+    el.tabIndex = takeable || editing ? 0 : -1;
   });
 
   slots.forEach((s) => {
@@ -95,8 +101,10 @@ function render(minnie) {
     s.el.classList.toggle("active", legal);
     const suggested = !!sug && slotFor(sug) === s && (selected === null || selected === sug.from);
     s.el.classList.toggle("suggested", suggested);
-    s.el.setAttribute("aria-label", "Push in " + s.dir + (legal ? "" : ", not available"));
-    if (legal) s.el.tabIndex = 0; else s.el.removeAttribute("tabindex");
+    const [r, c] = Q.rc(s.to);
+    const lane = s.dir === "up" || s.dir === "down" ? `column ${c + 1}` : `row ${r + 1}`;
+    s.el.setAttribute("aria-label", `Push ${s.dir} into ${lane}` + (!legal ? ", not available" : suggested ? ", best move" : ""));
+    s.el.tabIndex = legal ? 0 : -1; // the arrow just used keeps the keyboard's focus too
   });
 
   boardEl.classList.toggle("over", over);
@@ -136,7 +144,7 @@ function adviceText(player) {
   if (!scored) return `Best move: ${how}.`;
   if (scored.score >= Q.WIN) return `${NAMES[Q.symbolOf(player)]} can force a win: ${how}.`;
   if (scored.score <= -Q.WIN) return `${NAMES[Q.symbolOf(Q.other(player))]} can force a win from here. The highlighted move holds out longest.`;
-  return `Best move, looking ${scored.depth} moves ahead: ${how}.`;
+  return `Best move, looking ${scored.depth === 1 ? "1 move" : `${scored.depth} moves`} ahead: ${how}.`;
 }
 
 function think(minnie) {
@@ -203,6 +211,7 @@ function stopEditing(minnie) {
   editing = null;
   if (b !== state.b) minnie.pushState(Q.stateFor(b, player), player);
   else if (player !== was) minnie.replaceState(Q.stateFor(b, player), player);
+  else if (minnie.isAiTurn()) minnie.replaceState(state, player); // nothing changed, but MinnieMax was given this side meanwhile
   else think(minnie); // nothing changed: just show the suggestion again
 }
 
@@ -214,7 +223,7 @@ new MinnieMax({
   getMoves: ({ state, player }) => Q.getMoves(state, player),
   getNextState: ({ state, player, move }) => Q.getNextState(state, player, move),
   getStateScore: ({ state, player, movesRemaining }) => Q.getStateScore(state, player, movesRemaining),
-  isGameOver: ({ state }) => !!state.w,
+  isGameOver: ({ state }) => !!editing || !!state.w, // MinnieMax waits while the board is being edited
   onChange: ({ minnie }) => {
     selected = null;
     // Undo and New Game drop an unfinished edit; changing how far to think keeps it.

@@ -138,10 +138,9 @@
   }
 
   /**
-   * For the quick one-move ranking (used when the full search runs out of
-   * time), which can't see the other player's reply. Check the ranked moves
-   * in order: take a win if there is one, otherwise the best move that leaves
-   * no winning reply.
+   * For the quick one-move ranking (used if the full search fails), which
+   * can't see the other player's reply. Check the ranked moves in order: take
+   * a win if there is one, otherwise the best move that leaves no winning reply.
    */
   function pickMove(scored, state, player) {
     if (!scored.length) return null;
