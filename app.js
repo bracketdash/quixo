@@ -161,6 +161,10 @@ let played = null; // the move just tapped in, for animate()
 let seen = null;   // the last step drawn, so only a new move is animated
 let moving = [];   // the animations running now
 
+// The move behind each board MinnieMax could go to next. Several moves can make the same board, so the
+// board alone doesn't always say which one it played.
+const madeBy = new WeakMap();
+
 /** Stop what's playing: the board is up to date already, so it's just drawn as it is. */
 function stopMoving() {
   moving.forEach((a) => a.cancel());
@@ -182,8 +186,8 @@ function animate(minnie) {
   played = null;
   stopMoving();
   if (!isNew || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  const could = mine ? [mine] : Q.lastMoves(history);
-  if (could.length !== 1) return; // the board was edited, or there's no telling which move it was
+  const move = mine || madeBy.get(now.state) || Q.lastMoves(history)[0];
+  if (!move) return; // the board was edited, or the turn handed over
   const TAKE = 200, PUSH = 420;
   const run = (el, frames, options) => {
     const a = el.animate(frames, options);
@@ -193,14 +197,14 @@ function animate(minnie) {
   };
 
   // The cube as it was, lifted out from where it was taken.
-  const move = could[0], taken = cubes[move.from], ghost = document.createElement("div");
+  const taken = cubes[move.from], ghost = document.createElement("div");
   const was = before.state.b[move.from];
   ghost.className = "cube taken" + (was === "." ? "" : " " + was);
   ghost.setAttribute("aria-hidden", "true");
   ghost.style.left = taken.offsetLeft + "px";
   ghost.style.top = taken.offsetTop + "px";
   boardEl.append(ghost);
-  const lift = run(ghost, [{ transform: "none", opacity: 1 }, { transform: "scale(1.15)", opacity: 0 }], { duration: TAKE, easing: "ease-in" });
+  const lift = run(ghost, [{ transform: "none", opacity: 1 }, { transform: "scale(1.15)", opacity: 0 }], { duration: TAKE, easing: "ease-in", fill: "forwards" });
   lift.onfinish = lift.oncancel = () => ghost.remove();
 
   const path = Q.pathOf(move), next = cubes[path[1]];
@@ -272,7 +276,11 @@ new MinnieMax({
   getStateKey: ({ state, player }) => state.b + player,
   initialState: Q.initialState(),
   getMoves: ({ state, player }) => Q.getMoves(state, player),
-  getNextState: ({ state, player, move }) => Q.getNextState(state, player, move),
+  getNextState: ({ minnie, state, player, move }) => {
+    const next = Q.getNextState(state, player, move);
+    if (minnie && state === minnie.getState().state) madeBy.set(next.state, move); // a move from here, not one further ahead
+    return next;
+  },
   getStateScore: ({ state, player, movesRemaining }) => Q.getStateScore(state, player, movesRemaining),
   isGameOver: ({ state }) => !!state.w,
   onChange: ({ minnie }) => {
