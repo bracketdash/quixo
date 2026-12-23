@@ -17,6 +17,7 @@
   grid-template-columns: 28px repeat(5, 54px) 28px;
   grid-template-rows: 28px repeat(5, 54px) 28px;
   justify-content: center;
+  position: relative;
   user-select: none;
   -webkit-user-select: none;
 }
@@ -51,6 +52,14 @@
 .cube.takeable:hover,
 .cube.editable:hover {
   background: color-mix(in srgb, #fff 45%, var(--ps-wood));
+}
+
+/* A cube being taken out (app.js adds it for a moment). */
+.cube.taken {
+  height: 54px;
+  pointer-events: none;
+  position: absolute;
+  width: 54px;
 }
 
 /* The cube the AI suggests taking. */

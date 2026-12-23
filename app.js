@@ -153,6 +153,69 @@ function adviceText(player) {
   return `Best move, looking ${scored.depth === 1 ? "1 move" : `${scored.depth} moves`} ahead: ${how}.`;
 }
 
+/* ---------- showing a move happen ---------- */
+
+/** How many times normal speed to play: the switch in the header (speed.js, shared by all the apps). */
+const rate = () => window.AnimationSpeed?.rate() ?? 1;
+let played = null; // the move just tapped in, for animate()
+let seen = null;   // the last step drawn, so only a new move is animated
+let moving = [];   // the animations running now
+
+/** Stop what's playing: the board is up to date already, so it's just drawn as it is. */
+function stopMoving() {
+  moving.forEach((a) => a.cancel());
+  moving = [];
+}
+
+/**
+ * Show the last move happening: the cube is taken out, then its row or column slides along as it's
+ * pushed back in. The board underneath is already up to date, so the cubes start one space back.
+ * Only for a new move, not for Undo, editing or a reload.
+ */
+function animate(minnie) {
+  const { history } = minnie;
+  const now = history[history.length - 1], before = history[history.length - 2];
+  minnie.minMoveTime = 850 / rate(); // MinnieMax's next move waits for this one to play out
+  if (now === seen) return; // only a setting changed
+  const isNew = !!before && before === seen, mine = played;
+  seen = now;
+  played = null;
+  stopMoving();
+  if (!isNew || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const could = mine ? [mine] : Q.lastMoves(history);
+  if (could.length !== 1) return; // the board was edited, or there's no telling which move it was
+  const TAKE = 200, PUSH = 420;
+  const run = (el, frames, options) => {
+    const a = el.animate(frames, options);
+    a.playbackRate = rate();
+    moving.push(a);
+    return a;
+  };
+
+  // The cube as it was, lifted out from where it was taken.
+  const move = could[0], taken = cubes[move.from], ghost = document.createElement("div");
+  const was = before.state.b[move.from];
+  ghost.className = "cube taken" + (was === "." ? "" : " " + was);
+  ghost.setAttribute("aria-hidden", "true");
+  ghost.style.left = taken.offsetLeft + "px";
+  ghost.style.top = taken.offsetTop + "px";
+  boardEl.append(ghost);
+  const lift = run(ghost, [{ transform: "none", opacity: 1 }, { transform: "scale(1.15)", opacity: 0 }], { duration: TAKE, easing: "ease-in" });
+  lift.onfinish = lift.oncancel = () => ghost.remove();
+
+  const path = Q.pathOf(move), next = cubes[path[1]];
+  const x = next.offsetLeft - taken.offsetLeft, y = next.offsetTop - taken.offsetTop;
+  path.forEach((i) => {
+    // The cube going back in comes from the arrow's side, a little smaller so it fits there.
+    const start = i === move.to
+      ? { transform: `translate(${x * 0.78}px, ${y * 0.78}px) scale(0.45)`, opacity: 0 }
+      : { transform: `translate(${x}px, ${y}px)` };
+    run(cubes[i], [start, { transform: "none" }], { delay: TAKE, duration: PUSH, easing: "ease-in-out", fill: "backwards" });
+  });
+}
+
+/* ---------- thinking ---------- */
+
 function think(minnie) {
   suggestion = null;
   scored = null;
@@ -186,6 +249,7 @@ function play(minnie, move) {
   if (minnie.isDrawByRepetition() || !Q.isLegal(state, player, move)) return;
   const next = Q.getNextState(state, player, move);
   selected = null;
+  played = move;
   minnie.pushState(next.state, next.player); // onChange thinks about the new board
 }
 
@@ -214,10 +278,12 @@ new MinnieMax({
   onChange: ({ minnie }) => {
     selected = null;
     think(minnie);
+    animate(minnie);
   },
   onReady: ({ minnie }) => {
     // A saved game from an older or broken copy: a board that makes sense, and who has won on it.
     minnie.history = minnie.history.map(({ state, player }) => ({ state: Q.stateFor(Q.normalize(state).b, player), player }));
+    seen = minnie.getState();
     boardEl.addEventListener("keydown", (e) => {
       if ((e.key === "Enter" || e.key === " ") && e.target.matches(".cube, .slot")) {
         e.preventDefault();
@@ -250,6 +316,7 @@ new MinnieMax({
     });
     undoEl.addEventListener("click", () => minnie.undo());
     turnEl.addEventListener("click", () => switchTurn(minnie));
+    editEl.addEventListener("click", stopMoving);
     editEl.addEventListener("click", () => (minnie.editing ? stopEditing(minnie) : minnie.startEditing()));
     clearEl.addEventListener("click", () => {
       if (!minnie.editing) return;

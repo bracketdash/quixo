@@ -203,7 +203,7 @@ function search(state, player, movesAhead) {
   {
     /* ---------- the last move, marked on the board ---------- */
     const G = require("../quixo.js");
-    let wrong = 0, found = 0, all = 0;
+    let wrong = 0, found = 0, all = 0, badPath = 0;
     for (let g = 0; g < 30; g++) {
       const history = [{ state: G.initialState(), player: 1 }];
       for (let k = 0; k < 60; k++) {
@@ -211,12 +211,19 @@ function search(state, player, movesAhead) {
         if (!moves.length) break;
         const m = moves[Math.floor(Math.random() * moves.length)], next = G.getNextState(state, player, m);
         history.push(next);
+        // Each place on the path gets the cube from the next one along, and nothing off it changes.
+        const path = G.pathOf(m);
+        if (path[0] !== m.from || path[path.length - 1] !== m.to) badPath++;
+        if (!path.slice(0, -1).every((i, j) => next.state.b[i] === state.b[path[j + 1]])) badPath++;
+        if ([...state.b].some((cell, i) => !path.includes(i) && cell !== next.state.b[i])) badPath++;
+        if (!G.lastMoves(history).some((x) => x.from === m.from && x.to === m.to)) wrong++;
         const last = G.lastMove(history);
         all++;
         if (last === null || !(last === m.to || last === -1)) wrong++;
         else if (last !== -1) found++;
       }
     }
+    eq("the cubes shown sliding are the ones that move", badPath, 0);
     eq("the last move is found in random games", wrong, 0);
     check("nearly always, as two moves seldom make the same board", found > all * 0.8, { found, all });
     const start = { state: G.initialState(), player: 1 };
