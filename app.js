@@ -15,7 +15,6 @@ let selected = null;      // index of the cube picked up, if any
 let suggestion = null;    // best move for the player to move
 let scored = null;        // its score and how far MinnieMax looked, when the full search found it
 let note = "";            // why the suggestion is missing or rougher than usual
-let editing = null;       // { b, player, top, length } while the board is being edited
 
 /* ---------- the board: a 7x7 grid of cubes with push arrows around it ---------- */
 
@@ -63,40 +62,40 @@ const current = (minnie) => {
 
 /** What the board shows: the game, or the board being edited. */
 const shown = (minnie) =>
-  editing ? { state: Q.stateFor(editing.b, editing.player), player: editing.player } : current(minnie);
+  minnie.editing ? { state: Q.stateFor(minnie.editing.state.b, minnie.editing.player), player: minnie.editing.player } : current(minnie);
 
 function render(minnie) {
   const { state, player } = shown(minnie);
   const symbol = Q.symbolOf(player);
-  const drawn = !editing && minnie.isDrawByRepetition(); // the same position came up a third time
+  const drawn = !minnie.editing && minnie.isDrawByRepetition(); // the same position came up a third time
   const over = !!state.w || drawn;
   const winLines = state.w ? Q.linesOf(state.b, state.w) : [];
   const winCells = new Set([].concat(...winLines));
-  const sug = editing ? null : suggestion;
-  const aiTurn = !editing && minnie.isAiTurn(); // MinnieMax is choosing its own move
+  const sug = minnie.editing ? null : suggestion;
+  const aiTurn = minnie.isAiTurn(); // MinnieMax is choosing its own move
 
   cubes.forEach((el, i) => {
     const cell = state.b[i];
     el.className = "cube" + (cell !== "." ? " " + cell : "");
-    const takeable = !editing && !over && !aiTurn && Q.canTake(state.b, i, player);
+    const takeable = !minnie.editing && !over && !aiTurn && Q.canTake(state.b, i, player);
     el.classList.toggle("takeable", takeable);
-    el.classList.toggle("editable", !!editing);
+    el.classList.toggle("editable", !!minnie.editing);
     el.classList.toggle("selected", selected === i);
     el.classList.toggle("suggested", !!sug && selected === null && sug.from === i);
     el.classList.toggle("won", winCells.has(i));
     const [r, c] = Q.rc(i);
     let label = `${cell === "." ? "Blank" : NAMES[cell]} cube, row ${r + 1}, column ${c + 1}`;
-    if (editing) label += ", tap to change";
+    if (minnie.editing) label += ", tap to change";
     else if (selected === i) label += ", picked up";
     else if (takeable) label += ", can be taken";
     if (el.classList.contains("suggested")) label += ", the best one to take";
     el.setAttribute("aria-label", label);
     // -1 rather than none, so the cube the keyboard is on keeps its focus when it can't be taken.
-    el.tabIndex = takeable || editing ? 0 : -1;
+    el.tabIndex = takeable || minnie.editing ? 0 : -1;
   });
 
   slots.forEach((s) => {
-    const legal = !editing && selected !== null && Q.isLegal(state, player, { from: selected, to: s.to }) &&
+    const legal = !minnie.editing && selected !== null && Q.isLegal(state, player, { from: selected, to: s.to }) &&
       Q.pushDirection(selected, s.to) === s.dir;
     s.el.classList.toggle("active", legal);
     const suggested = !!sug && slotFor(sug) === s && (selected === null || selected === sug.from);
@@ -108,7 +107,7 @@ function render(minnie) {
   });
 
   boardEl.classList.toggle("over", over);
-  boardEl.classList.toggle("editing", !!editing);
+  boardEl.classList.toggle("editing", !!minnie.editing);
   statusEl.className = "ps-turn" + (over ? " is-over" : "");
   if (drawn) {
     statusEl.textContent = "A draw: the same position came up three times.";
@@ -121,7 +120,7 @@ function render(minnie) {
     statusEl.innerHTML = '<span class="mark ' + symbol + '"></span>' + NAMES[symbol] + " to move";
   }
 
-  if (editing) hintEl.textContent = "Tap a cube to change it: blank, X, O. Tap Done when the board matches yours.";
+  if (minnie.editing) hintEl.textContent = "Tap a cube to change it: blank, X, O. Tap Done when the board matches yours.";
   else if (over) hintEl.textContent = "Undo a move, edit the board or start a new game.";
   else if (selected !== null) hintEl.textContent = "Tap an arrow to push the cube back in, or tap the cube again to put it down.";
   else if (note) hintEl.textContent = note;
@@ -131,19 +130,20 @@ function render(minnie) {
   else hintEl.textContent = "Thinking…";
 
   turnEl.textContent = NAMES[Q.symbolOf(Q.other(player))] + "'s turn instead";
-  editEl.textContent = editing ? "Done" : "Edit board";
+  editEl.textContent = minnie.editing ? "Done" : "Edit board";
   editEl.disabled = aiTurn;
   turnEl.disabled = aiTurn;
-  editEl.classList.toggle("ps-btn--primary", !!editing);
-  clearEl.hidden = !editing;
+  editEl.classList.toggle("ps-btn--primary", !!minnie.editing);
+  clearEl.hidden = !minnie.editing;
 }
 
 /** The suggestion in words, with a forced win or loss when MinnieMax can see one. */
 function adviceText(player) {
   const how = "take the highlighted cube and push it in at the blue arrow";
   if (!scored) return `Best move: ${how}.`;
-  if (scored.score >= Q.WIN) return `${NAMES[Q.symbolOf(player)]} can force a win: ${how}.`;
-  if (scored.score <= -Q.WIN) return `${NAMES[Q.symbolOf(Q.other(player))]} can force a win from here. The highlighted move holds out longest.`;
+  const { outcome } = MinnieMax.readScore(scored, Q.WIN);
+  if (outcome === "win") return `${NAMES[Q.symbolOf(player)]} can force a win: ${how}.`;
+  if (outcome === "lose") return `${NAMES[Q.symbolOf(Q.other(player))]} can force a win from here. The highlighted move holds out longest.`;
   return `Best move, looking ${scored.depth === 1 ? "1 move" : `${scored.depth} moves`} ahead: ${how}.`;
 }
 
@@ -152,17 +152,15 @@ function think(minnie) {
   scored = null;
   note = "";
   render(minnie);
-  if (editing) return;
   const { state, player } = current(minnie);
-  if (state.w || minnie.isDrawByRepetition()) return;
+  if (minnie.editing || state.w || minnie.isDrawByRepetition()) return;
   if (!Q.getMoves(state, player).length) {
     note = NAMES[Q.symbolOf(player)] + " has no edge cube it can take, so there is no move to suggest.";
     return render(minnie);
   }
-  if (!minnie.shouldShowBestMove()) return; // "Highlight best move" is off, or MinnieMax is to move
-  minnie.getScoredMoves(state, player).then(
+  minnie.getSuggestions().then(
     (moves) => {
-      if (!moves || editing || !minnie.shouldShowBestMove()) return; // the board changed while it was waiting to think
+      if (!moves) return; // nothing to show, or the board has changed since
       scored = moves[0];
       suggestion = scored.move;
       render(minnie);
@@ -177,7 +175,7 @@ function think(minnie) {
 }
 
 function play(minnie, move) {
-  if (editing || minnie.isAiTurn()) return;
+  if (minnie.editing || minnie.isAiTurn()) return;
   const { state, player } = current(minnie);
   if (minnie.isDrawByRepetition() || !Q.isLegal(state, player, move)) return;
   const next = Q.getNextState(state, player, move);
@@ -187,32 +185,15 @@ function play(minnie, move) {
 
 /** Hand the turn to the other player without moving anything. */
 function switchTurn(minnie) {
-  selected = null;
-  if (editing) {
-    editing.player = Q.other(editing.player);
-    return render(minnie);
-  }
+  if (minnie.editing) return minnie.switchTurn();
   const { state, player } = current(minnie);
-  const other = Q.other(player);
-  minnie.replaceState(Q.stateFor(state.b, other), other);
-}
-
-function startEditing(minnie) {
-  const { state, player } = current(minnie);
-  selected = null;
-  editing = { b: state.b, player, top: minnie.getState(), length: minnie.history.length };
-  think(minnie);
+  minnie.switchTurn(Q.stateFor(state.b, Q.other(player)));
 }
 
 /** Keep the edited board as a new step, so Undo brings back the old one. */
 function stopEditing(minnie) {
-  const { b, player } = editing;
-  const { state, player: was } = current(minnie);
-  editing = null;
-  if (b !== state.b) minnie.pushState(Q.stateFor(b, player), player);
-  else if (player !== was) minnie.replaceState(Q.stateFor(b, player), player);
-  else if (minnie.isAiTurn()) minnie.replaceState(state, player); // nothing changed, but MinnieMax was given this side meanwhile
-  else think(minnie); // nothing changed: just show the suggestion again
+  const { state, player } = minnie.editing;
+  minnie.stopEditing(Q.stateFor(state.b, player));
 }
 
 new MinnieMax({
@@ -223,11 +204,9 @@ new MinnieMax({
   getMoves: ({ state, player }) => Q.getMoves(state, player),
   getNextState: ({ state, player, move }) => Q.getNextState(state, player, move),
   getStateScore: ({ state, player, movesRemaining }) => Q.getStateScore(state, player, movesRemaining),
-  isGameOver: ({ state }) => !!editing || !!state.w, // MinnieMax waits while the board is being edited
+  isGameOver: ({ state }) => !!state.w,
   onChange: ({ minnie }) => {
     selected = null;
-    // Undo and New Game drop an unfinished edit; changing how far to think keeps it.
-    if (editing && (minnie.history.length !== editing.length || minnie.getState() !== editing.top)) editing = null;
     think(minnie);
   },
   onReady: ({ minnie }) => {
@@ -242,10 +221,10 @@ new MinnieMax({
     boardEl.addEventListener("click", (e) => {
       const cube = e.target.closest(".cube");
       const slot = e.target.closest(".slot");
-      if (editing) {
+      if (minnie.editing) {
         if (!cube) return;
         const i = Number(cube.dataset.i);
-        editing.b = editing.b.slice(0, i) + NEXT_CELL[editing.b[i]] + editing.b.slice(i + 1);
+        minnie.editing.state.b = minnie.editing.state.b.slice(0, i) + NEXT_CELL[minnie.editing.state.b[i]] + minnie.editing.state.b.slice(i + 1);
         return render(minnie);
       }
       const { state, player } = current(minnie);
@@ -264,17 +243,17 @@ new MinnieMax({
       }
     });
     turnEl.addEventListener("click", () => switchTurn(minnie));
-    editEl.addEventListener("click", () => (editing ? stopEditing(minnie) : startEditing(minnie)));
+    editEl.addEventListener("click", () => (minnie.editing ? stopEditing(minnie) : minnie.startEditing()));
     clearEl.addEventListener("click", () => {
-      if (!editing) return;
-      editing.b = Q.EMPTY;
+      if (!minnie.editing) return;
+      minnie.editing.state.b = Q.EMPTY;
       render(minnie);
     });
     window.QuixoApp = {
-      minnie, play, switchTurn,
+      minnie, play,
       get suggestion() { return suggestion; },
       get selected() { return selected; },
-      get editing() { return !!editing; },
+      get editing() { return !!minnie.editing; },
       get note() { return note; },
     };
   },
