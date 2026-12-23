@@ -273,6 +273,7 @@ function stopEditing(minnie) {
 new MinnieMax({
   el: document.querySelector(".minniemax"),
   localStorageKey: STORAGE_KEY,
+  forceHighlight: "This helper is for finding good moves. It isn't a replacement for Quixo, so the best move always shows. To play without it, get the real game.",
   getStateKey: ({ state, player }) => state.b + player,
   initialState: Q.initialState(),
   getMoves: ({ state, player }) => Q.getMoves(state, player),
