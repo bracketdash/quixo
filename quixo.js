@@ -182,12 +182,26 @@
     return { b, w };
   }
 
+  /**
+   * Where the last cube was pushed in, to mark it on the board. -1 when there's nothing to show (a
+   * new game, an edited board) or no way to tell: now and then two moves make the same board.
+   */
+  function lastMove(history) {
+    const [before, now] = history.length > 1 ? history.slice(-2) : [];
+    if (!before) return -1;
+    const state = normalize(before.state);
+    const places = new Set(getMoves(state, before.player)
+      .filter((m) => getNextState(state, before.player, m).state.b === now.state.b)
+      .map((m) => m.to));
+    return places.size === 1 ? [...places][0] : -1;
+  }
+
   const api = {
     SIZE, EMPTY, EDGE, LINES, WIN,
     idx, rc, isEdge, symbolOf, other, destinations, canTake, getMoves, pushDirection,
     slide, linesOf, winnerAfter, isLegal, getNextState, heuristic, getStateScore, normalize,
     hasWinningMove, pickMove, stateFor, quickScoredMoves,
-    initialState: () => ({ b: EMPTY, w: "" }),
+    initialState: () => ({ b: EMPTY, w: "" }), lastMove,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.Quixo = api;

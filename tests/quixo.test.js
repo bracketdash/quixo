@@ -200,5 +200,29 @@ function search(state, player, movesAhead) {
   eq("empty when the game is over", Q.quickScoredMoves(Q.stateFor(xRow, 2), 2), []);
   check("random games finish", ended > games / 2, { ended, games });
 
+  {
+    /* ---------- the last move, marked on the board ---------- */
+    const G = require("../quixo.js");
+    let wrong = 0, found = 0, all = 0;
+    for (let g = 0; g < 30; g++) {
+      const history = [{ state: G.initialState(), player: 1 }];
+      for (let k = 0; k < 60; k++) {
+        const { state, player } = history[history.length - 1], moves = !!state.w ? [] : G.getMoves(state, player);
+        if (!moves.length) break;
+        const m = moves[Math.floor(Math.random() * moves.length)], next = G.getNextState(state, player, m);
+        history.push(next);
+        const last = G.lastMove(history);
+        all++;
+        if (last === null || !(last === m.to || last === -1)) wrong++;
+        else if (last !== -1) found++;
+      }
+    }
+    eq("the last move is found in random games", wrong, 0);
+    check("nearly always, as two moves seldom make the same board", found > all * 0.8, { found, all });
+    const start = { state: G.initialState(), player: 1 };
+    eq("no last move in a new game", G.lastMove([start]), -1);
+    eq("or when nothing changed", G.lastMove([start, start]), -1);
+  }
+
   done();
 })();

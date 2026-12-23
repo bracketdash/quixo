@@ -7,6 +7,7 @@ const NEXT_CELL = { ".": "x", x: "o", o: "." };
 const boardEl = document.getElementById("board");
 const statusEl = document.getElementById("status");
 const hintEl = document.getElementById("hint");
+const undoEl = document.getElementById("undo");
 const turnEl = document.getElementById("switch-turn");
 const editEl = document.getElementById("edit");
 const clearEl = document.getElementById("clear");
@@ -74,6 +75,8 @@ function render(minnie) {
   const sug = minnie.editing ? null : suggestion;
   const aiTurn = minnie.isAiTurn(); // MinnieMax is choosing its own move
 
+  const last = minnie.editing || selected !== null ? -1 : Q.lastMove(minnie.history);
+
   cubes.forEach((el, i) => {
     const cell = state.b[i];
     el.className = "cube" + (cell !== "." ? " " + cell : "");
@@ -82,6 +85,7 @@ function render(minnie) {
     el.classList.toggle("editable", !!minnie.editing);
     el.classList.toggle("selected", selected === i);
     el.classList.toggle("suggested", !!sug && selected === null && sug.from === i);
+    el.classList.toggle("last", i === last);
     el.classList.toggle("won", winCells.has(i));
     const [r, c] = Q.rc(i);
     let label = `${cell === "." ? "Blank" : NAMES[cell]} cube, row ${r + 1}, column ${c + 1}`;
@@ -89,6 +93,7 @@ function render(minnie) {
     else if (selected === i) label += ", picked up";
     else if (takeable) label += ", can be taken";
     if (el.classList.contains("suggested")) label += ", the best one to take";
+    if (i === last) label += ", pushed in last";
     el.setAttribute("aria-label", label);
     // -1 rather than none, so the cube the keyboard is on keeps its focus when it can't be taken.
     el.tabIndex = takeable || minnie.editing ? 0 : -1;
@@ -129,6 +134,7 @@ function render(minnie) {
   else if (suggestion) hintEl.textContent = adviceText(player);
   else hintEl.textContent = "Thinking…";
 
+  undoEl.disabled = !minnie.canUndo();
   turnEl.textContent = NAMES[Q.symbolOf(Q.other(player))] + "'s turn instead";
   editEl.textContent = minnie.editing ? "Done" : "Edit board";
   editEl.disabled = aiTurn;
@@ -242,6 +248,7 @@ new MinnieMax({
         render(minnie);
       }
     });
+    undoEl.addEventListener("click", () => minnie.undo());
     turnEl.addEventListener("click", () => switchTurn(minnie));
     editEl.addEventListener("click", () => (minnie.editing ? stopEditing(minnie) : minnie.startEditing()));
     clearEl.addEventListener("click", () => {
