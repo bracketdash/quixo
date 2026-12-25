@@ -1,4 +1,4 @@
-# Quixo Helper
+# Quixo Trainer
 
 1. Go here: https://bracketdash.github.io/quixo/
 2. Play the game as normal: tap a cube on the edge, then the arrow where it goes back in. Tap the cube again to put it down. X goes first. The line above the board says whose turn it is, and who won. The row or column slides along as the cube goes back in, and the cube pushed in last is yellow. The arrow at the top right switches between normal and fast animations. (If your device is set to reduce motion, the cubes just change.)

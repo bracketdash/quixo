@@ -1,5 +1,5 @@
 const Q = window.Quixo;
-const STORAGE_KEY = "quixohelper";
+const STORAGE_KEY = "quixo";
 const ARROWS = { down: "▼", up: "▲", right: "▶", left: "◀" };
 const NAMES = { x: "X", o: "O" };
 const NEXT_CELL = { ".": "x", x: "o", o: "." };
@@ -273,7 +273,7 @@ function stopEditing(minnie) {
 new MinnieMax({
   el: document.querySelector(".minniemax"),
   localStorageKey: STORAGE_KEY,
-  forceHighlight: "This helper is for finding good moves. It isn't a replacement for Quixo, so the best move always shows. To play without it, get the real game.",
+  forceHighlight: "This trainer is for finding good moves. It isn't a replacement for Quixo, so the best move always shows. To play without it, get the real game.",
   getStateKey: ({ state, player }) => state.b + player,
   initialState: Q.initialState(),
   getMoves: ({ state, player }) => Q.getMoves(state, player),
